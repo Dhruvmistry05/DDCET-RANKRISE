@@ -1,16 +1,91 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 
 /**
+ * Detect device platform, browser, and native secure-screen capabilities.
+ * Never claims full screenshot blocking on platforms where browsers do not support it.
+ */
+export function detectDeviceSecurityCapabilities() {
+  if (typeof window === 'undefined' || typeof navigator === 'undefined') {
+    return {
+      platform: 'unknown',
+      browser: 'unknown',
+      isMobileOrTablet: false,
+      nativeFlagSecureSupported: false,
+      screenshotProtectionLevel: 'unsupported_browser',
+      disclosureMessage: 'Full screenshot protection is unsupported in this environment.'
+    };
+  }
+
+  const ua = navigator.userAgent || '';
+  const platformStr = navigator.platform || '';
+
+  const isAndroid = /Android/i.test(ua);
+  const isIOS = /iPhone|iPad|iPod/i.test(ua) || (platformStr === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const isWindows = /Win/i.test(platformStr) || /Windows/i.test(ua);
+  const isMac = !isIOS && (/Mac/i.test(platformStr) || /Macintosh/i.test(ua));
+  const isMobileOrTablet = isAndroid || isIOS || /Mobile|Tablet/i.test(ua);
+
+  let browser = 'Browser';
+  if (/Edg\//i.test(ua)) browser = 'Edge';
+  else if (/OPR\//i.test(ua) || /Opera/i.test(ua)) browser = 'Opera';
+  else if (/SamsungBrowser/i.test(ua)) browser = 'Samsung Internet';
+  else if (/Chrome|CriOS/i.test(ua)) browser = 'Chrome';
+  else if (/Firefox|FxiOS/i.test(ua)) browser = 'Firefox';
+  else if (/Safari/i.test(ua)) browser = 'Safari';
+
+  const platform = isAndroid ? 'Android' : isIOS ? 'iOS' : isWindows ? 'Windows' : isMac ? 'macOS' : 'Desktop/Other';
+
+  // Check for native secure WebView / App bridges (e.g. Android FLAG_SECURE or Capacitor PrivacyScreen)
+  const hasAndroidBridge = Boolean(
+    window.AndroidBridge?.setFlagSecure ||
+    window.Android?.setSecureScreen ||
+    window.Capacitor?.Plugins?.PrivacyScreen
+  );
+  const hasIOSBridge = Boolean(
+    window.webkit?.messageHandlers?.rankriseSecurity ||
+    window.Capacitor?.Plugins?.PrivacyScreen
+  );
+  const nativeFlagSecureSupported = (isAndroid && hasAndroidBridge) || (isIOS && hasIOSBridge);
+
+  let screenshotProtectionLevel = 'partial_browser';
+  let disclosureMessage = '';
+
+  if (nativeFlagSecureSupported) {
+    screenshotProtectionLevel = 'native_blocked';
+    disclosureMessage = `Native secure-screen protection (FLAG_SECURE) is active on ${platform}.`;
+  } else if (isMobileOrTablet) {
+    screenshotProtectionLevel = 'unsupported_browser';
+    disclosureMessage = `Full screenshot blocking is unsupported by mobile web browsers on ${platform} (${browser}). Hardware screenshot gestures cannot be blocked by a website; tab switching, focus loss, copy-paste, and navigation are still restricted and monitored.`;
+  } else {
+    screenshotProtectionLevel = 'partial_browser';
+    disclosureMessage = `Browser-level screenshot & shortcut protection is active on ${platform} (${browser}). OS-level or external screen capture cannot be fully blocked by web browsers; window focus loss and shortcuts are strictly monitored.`;
+  }
+
+  return {
+    platform,
+    browser,
+    isAndroid,
+    isIOS,
+    isWindows,
+    isMac,
+    isMobileOrTablet,
+    nativeFlagSecureSupported,
+    screenshotProtectionLevel,
+    disclosureMessage
+  };
+}
+
+/**
  * Custom Hook: useAntiCheating
  * Enterprise-grade proctoring and anti-cheating protection for exam-mode assessments.
  *
  * Enforces:
- * 1. Screen capture / PrintScreen neutralization & print blackout via CSS
- * 2. Disabled copy, cut, paste, text selection & right-click context menu
- * 3. Tab switching, window blur, and minimization detection
- * 4. Navigation guard (beforeunload & in-app back/forward blocking)
- * 5. Persistent violation log with configurable threshold auto-submission
- * 6. Wall-clock persistent timer and answers auto-save
+ * 1. Immediate screenshot warning ("⚠️ Screenshot is not allowed during the test.") + native FLAG_SECURE bridge when available
+ * 2. Print blackout via CSS & PrintScreen/Snipping shortcut interception
+ * 3. Disabled copy, cut, paste, text selection & right-click context menu
+ * 4. Tab switching, window blur, and minimization detection with privacy shield
+ * 5. Navigation guard (beforeunload, popstate, and in-app sidebar/menu link blocking)
+ * 6. Persistent violation log with configurable threshold auto-submission
  */
 export function useAntiCheating({
   enabled = true,
@@ -59,8 +134,10 @@ export function useAntiCheating({
     }
     return false;
   });
+  const [deviceCapabilities] = useState(() => detectDeviceSecurityCapabilities());
 
   const lastViolationTimeRef = useRef(0);
+  const lastScreenshotTimeRef = useRef(0);
   const violationsCountRef = useRef(initial.count);
   const violationsLogRef = useRef(initial.log);
   const isSubmittedRef = useRef(isSubmitted);
@@ -166,6 +243,89 @@ export function useAntiCheating({
     }
   }, [enabled, maxViolations, persistState]);
 
+  // Immediate Screenshot Violation Handler (Zero-tolerance: never waits for 3 warnings)
+  const recordScreenshotAttempt = useCallback((sourceReason = 'Screenshot or screen capture attempt detected') => {
+    if (!enabled || isSubmittedRef.current) return;
+
+    const now = Date.now();
+    // Short 400ms deduplication only so keydown+keyup of the same keypress don't double-fire
+    if (now - lastScreenshotTimeRef.current < 400) {
+      return;
+    }
+    lastScreenshotTimeRef.current = now;
+
+    // Immediately activate screen privacy shield & attempt clipboard clear
+    setIsScreenShieldActive(true);
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText('');
+      }
+    } catch (_cErr) {}
+
+    const newCount = violationsCountRef.current + 1;
+    const timeStr = new Intl.DateTimeFormat('en-IN', {
+      hour: '2-digit', minute: '2-digit', second: '2-digit'
+    }).format(new Date());
+
+    const violationEntry = {
+      id: `viol_${now}`,
+      timestamp: new Date().toISOString(),
+      timeStr,
+      type: 'screenshot_attempt',
+      reason: sourceReason,
+      violationNumber: newCount
+    };
+
+    const newLog = [...violationsLogRef.current, violationEntry];
+    setViolationsCount(newCount);
+    setViolationsLog(newLog);
+    persistState(newCount, newLog);
+
+    setCurrentWarning({
+      type: 'screenshot_attempt',
+      isScreenshot: true,
+      title: '⚠️ Screenshot is not allowed during the test.',
+      reason: sourceReason,
+      count: newCount,
+      max: maxViolations,
+      time: timeStr,
+      isTerminal: false
+    });
+
+    setIsWarningModalOpen(true);
+  }, [enabled, maxViolations, persistState]);
+
+  // 0. Native Secure-Screen Bridge (Android FLAG_SECURE / iOS PrivacyScreen when running in native WebView/App)
+  useEffect(() => {
+    if (!enabled || isSubmitted || typeof window === 'undefined') return;
+
+    const toggleNativeSecure = (active) => {
+      try {
+        if (window.AndroidBridge?.setFlagSecure) {
+          window.AndroidBridge.setFlagSecure(active);
+        }
+        if (window.Android?.setSecureScreen) {
+          window.Android.setSecureScreen(active);
+        }
+        if (window.Capacitor?.Plugins?.PrivacyScreen) {
+          if (active) window.Capacitor.Plugins.PrivacyScreen.enable?.();
+          else window.Capacitor.Plugins.PrivacyScreen.disable?.();
+        }
+        if (window.ReactNativeWebView?.postMessage) {
+          window.ReactNativeWebView.postMessage(JSON.stringify({ type: active ? 'ENABLE_FLAG_SECURE' : 'DISABLE_FLAG_SECURE' }));
+        }
+        if (window.webkit?.messageHandlers?.rankriseSecurity?.postMessage) {
+          window.webkit.messageHandlers.rankriseSecurity.postMessage({ secure: active });
+        }
+      } catch (_e) {}
+    };
+
+    toggleNativeSecure(true);
+    return () => {
+      toggleNativeSecure(false);
+    };
+  }, [enabled, isSubmitted]);
+
   // Request Fullscreen
   const requestFullscreen = useCallback(async () => {
     if (typeof document === 'undefined') return;
@@ -270,31 +430,30 @@ export function useAntiCheating({
     };
 
     const handleKeyDown = (e) => {
-      // 1. PrintScreen detection
+      // 1. PrintScreen detection (immediate screenshot protection)
       if (e.key === 'PrintScreen' || e.keyCode === 44) {
         e.preventDefault();
-        try {
-          if (navigator.clipboard && navigator.clipboard.writeText) {
-            navigator.clipboard.writeText('');
-          }
-        } catch (_cErr) {}
-        recordViolation('screenshot_attempt', 'PrintScreen screenshot key pressed');
+        e.stopPropagation();
+        recordScreenshotAttempt('PrintScreen key pressed during active test');
         return;
       }
 
-      // 2. Windows Snipping Tool (Ctrl/Cmd + Shift + S) or Mac Screenshot
-      if ((e.ctrlKey || e.metaKey) && e.shiftKey && (e.key === 'S' || e.key === 's')) {
+      // 2. Windows Snipping Tool (Ctrl/Cmd + Shift + S) or macOS Screenshot (Cmd + Shift + 3/4/5)
+      if (
+        ((e.ctrlKey || e.metaKey) && e.shiftKey && (e.key === 'S' || e.key === 's')) ||
+        (e.metaKey && e.shiftKey && ['3', '4', '5'].includes(e.key))
+      ) {
         e.preventDefault();
         e.stopPropagation();
-        recordViolation('screenshot_shortcut', 'Screen capture keyboard shortcut pressed');
+        recordScreenshotAttempt('Screen capture keyboard shortcut pressed');
         return;
       }
 
-      // 3. Print shortcut (Ctrl/Cmd + P)
+      // 3. Print / Save as PDF shortcut (Ctrl/Cmd + P)
       if ((e.ctrlKey || e.metaKey) && (e.key === 'p' || e.key === 'P')) {
         e.preventDefault();
         e.stopPropagation();
-        recordViolation('print_attempt', 'Print page shortcut (Ctrl+P) pressed');
+        recordScreenshotAttempt('Print / Save-as-PDF shortcut (Ctrl+P) pressed');
         return;
       }
 
@@ -319,12 +478,28 @@ export function useAntiCheating({
       }
     };
 
+    const handleKeyUp = (e) => {
+      // Many Windows browsers only fire keyup (not keydown) for PrintScreen
+      if (e.key === 'PrintScreen' || e.keyCode === 44) {
+        e.preventDefault();
+        e.stopPropagation();
+        recordScreenshotAttempt('PrintScreen key released during active test');
+      }
+    };
+
+    const handleBeforePrint = (e) => {
+      e.preventDefault?.();
+      recordScreenshotAttempt('Browser print / PDF capture triggered');
+    };
+
     document.addEventListener('copy', handleCopy);
     document.addEventListener('cut', handleCut);
     document.addEventListener('paste', handlePaste);
     document.addEventListener('contextmenu', handleContextMenu);
     document.addEventListener('selectstart', handleSelectStart);
     window.addEventListener('keydown', handleKeyDown, true);
+    window.addEventListener('keyup', handleKeyUp, true);
+    window.addEventListener('beforeprint', handleBeforePrint);
 
     return () => {
       document.removeEventListener('copy', handleCopy);
@@ -333,8 +508,10 @@ export function useAntiCheating({
       document.removeEventListener('contextmenu', handleContextMenu);
       document.removeEventListener('selectstart', handleSelectStart);
       window.removeEventListener('keydown', handleKeyDown, true);
+      window.removeEventListener('keyup', handleKeyUp, true);
+      window.removeEventListener('beforeprint', handleBeforePrint);
     };
-  }, [enabled, isSubmitted, recordViolation]);
+  }, [enabled, isSubmitted, recordViolation, recordScreenshotAttempt]);
 
   // 3. Setup Tab Switch & Visibility Change Detection
   useEffect(() => {
@@ -395,7 +572,7 @@ export function useAntiCheating({
     };
   }, [enabled, isSubmitted, recordViolation]);
 
-  // 5. Navigation Guard: Beforeunload & History popstate
+  // 5. Navigation Guard: Beforeunload, History popstate, and In-App Menu/Sidebar Click Blocking
   useEffect(() => {
     if (!enabled || isSubmitted) return;
 
@@ -414,12 +591,30 @@ export function useAntiCheating({
       recordViolation('navigation_attempt', 'Attempted to navigate away using browser back button');
     };
 
+    // Intercept clicks on sidebar, top menu, bottom nav, or external links outside the exam container
+    const handleDocumentClick = (e) => {
+      const target = e.target;
+      if (!target || typeof target.closest !== 'function') return;
+
+      const isInsideExam = Boolean(target.closest('.rankrise-exam-container'));
+      const navLink = target.closest('a[href]');
+      const menuTrigger = target.closest('button[aria-label="Open navigation menu"], button[title="Log Out"]');
+
+      if ((navLink && !isInsideExam) || menuTrigger) {
+        e.preventDefault();
+        e.stopPropagation();
+        recordViolation('navigation_attempt', 'Navigation through menu or sidebar is blocked during an active test');
+      }
+    };
+
     window.addEventListener('beforeunload', handleBeforeUnload);
     window.addEventListener('popstate', handlePopState);
+    document.addEventListener('click', handleDocumentClick, true);
 
     return () => {
       window.removeEventListener('beforeunload', handleBeforeUnload);
       window.removeEventListener('popstate', handlePopState);
+      document.removeEventListener('click', handleDocumentClick, true);
     };
   }, [enabled, isSubmitted, recordViolation]);
 
@@ -434,6 +629,7 @@ export function useAntiCheating({
     requestFullscreen,
     exitFullscreen,
     clearTestCache,
-    persistState
+    persistState,
+    deviceCapabilities
   };
 }

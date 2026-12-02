@@ -63,7 +63,8 @@ export default function PreviousYearPractice() {
     isFullscreen,
     requestFullscreen,
     exitFullscreen,
-    clearTestCache
+    clearTestCache,
+    deviceCapabilities
   } = useAntiCheating({
     enabled: isSessionActive && practiceMode === 'exam' && !isSubmitted,
     testId: `pyq_${selectedPaperId}_${selectedSection}`,
@@ -668,6 +669,7 @@ export default function PreviousYearPractice() {
                   isFullscreen={isFullscreen}
                   onRequestFullscreen={requestFullscreen}
                   onExitFullscreen={exitFullscreen}
+                  deviceCapabilities={deviceCapabilities}
                 />
               </div>
             )}
@@ -697,6 +699,13 @@ export default function PreviousYearPractice() {
               </button>
             </div>
           </div>
+
+          {/* Unsupported Browser Screenshot Notice (Mobile/Tablet Web Browsers without FLAG_SECURE) */}
+          {practiceMode === 'exam' && deviceCapabilities?.screenshotProtectionLevel === 'unsupported_browser' && (
+            <div className="bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-900/60 rounded-xl px-4 py-2 text-[11px] font-medium text-amber-800 dark:text-amber-200">
+              ⚠️ {deviceCapabilities.disclosureMessage}
+            </div>
+          )}
 
           {/* Main Area: Question Statement + Palette Sidebar */}
           <div className="grid grid-cols-1 lg:grid-cols-4 gap-5">

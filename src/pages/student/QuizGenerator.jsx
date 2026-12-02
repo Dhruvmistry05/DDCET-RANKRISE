@@ -115,7 +115,8 @@ export default function QuizGenerator() {
     isFullscreen,
     requestFullscreen,
     exitFullscreen,
-    clearTestCache
+    clearTestCache,
+    deviceCapabilities
   } = useAntiCheating({
     enabled: quizStarted && !quizSubmitted && quizMode === 'exam',
     testId: `gen_quiz_${sectionScope}_${questionCount}`,
@@ -754,6 +755,7 @@ export default function QuizGenerator() {
                 isFullscreen={isFullscreen}
                 onRequestFullscreen={requestFullscreen}
                 onExitFullscreen={exitFullscreen}
+                deviceCapabilities={deviceCapabilities}
               />
             </div>
           )}
@@ -788,6 +790,13 @@ export default function QuizGenerator() {
             </button>
           </div>
         </header>
+
+        {/* Unsupported Browser Screenshot Notice (Mobile/Tablet Web Browsers without FLAG_SECURE) */}
+        {quizMode === 'exam' && deviceCapabilities?.screenshotProtectionLevel === 'unsupported_browser' && (
+          <div className="bg-amber-50 dark:bg-amber-950/50 border-b border-amber-200 dark:border-amber-900/60 px-4 py-1.5 text-[11px] font-medium text-amber-800 dark:text-amber-200 text-center">
+            ⚠️ {deviceCapabilities.disclosureMessage}
+          </div>
+        )}
 
         {/* Test Main Viewport */}
         <div className="flex-1 flex overflow-hidden">

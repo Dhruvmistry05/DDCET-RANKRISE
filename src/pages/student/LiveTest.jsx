@@ -55,7 +55,8 @@ export default function LiveTest() {
     isFullscreen,
     requestFullscreen,
     exitFullscreen,
-    clearTestCache
+    clearTestCache,
+    deviceCapabilities
   } = useAntiCheating({
     enabled: !loading && !errorMsg && Boolean(test) && !isSubmitted,
     testId: testId || 'live_test',
@@ -525,6 +526,7 @@ export default function LiveTest() {
             isFullscreen={isFullscreen}
             onRequestFullscreen={requestFullscreen}
             onExitFullscreen={exitFullscreen}
+            deviceCapabilities={deviceCapabilities}
           />
         </div>
 
@@ -558,6 +560,13 @@ export default function LiveTest() {
           </button>
         </div>
       </header>
+
+      {/* Unsupported Browser Screenshot Notice (Mobile/Tablet Web Browsers without FLAG_SECURE) */}
+      {deviceCapabilities?.screenshotProtectionLevel === 'unsupported_browser' && (
+        <div className="bg-amber-50 dark:bg-amber-950/50 border-b border-amber-200 dark:border-amber-900/60 px-4 py-1.5 text-[11px] font-medium text-amber-800 dark:text-amber-200 text-center">
+          ⚠️ {deviceCapabilities.disclosureMessage}
+        </div>
+      )}
 
       {/* Main Examination Content Area */}
       <div className="flex flex-1 overflow-hidden relative">

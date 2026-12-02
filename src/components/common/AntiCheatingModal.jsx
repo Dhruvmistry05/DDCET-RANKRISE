@@ -14,14 +14,14 @@ export default function AntiCheatingModal({
 }) {
   if (!isOpen || !warning) return null;
 
-  const { title, reason, count, max, time, isTerminal } = warning;
-  const isLastWarning = count === max - 1 && !isTerminal;
+  const { title, reason, count, max, time, isTerminal, isScreenshot } = warning;
+  const isLastWarning = !isScreenshot && count === max - 1 && !isTerminal;
 
   return (
-    <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm animate-in fade-in duration-200">
+    <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-slate-950/85 backdrop-blur-sm animate-in fade-in duration-200">
       <div 
         className={`relative w-full max-w-md rounded-2xl shadow-2xl border p-6 flex flex-col text-center ${
-          isTerminal
+          isScreenshot || isTerminal
             ? 'bg-red-50 dark:bg-slate-900 border-red-300 dark:border-red-800'
             : isLastWarning
             ? 'bg-amber-50 dark:bg-slate-900 border-amber-300 dark:border-amber-700'
@@ -35,6 +35,10 @@ export default function AntiCheatingModal({
             <div className="w-16 h-16 rounded-2xl bg-red-100 dark:bg-red-950/50 text-red-600 flex items-center justify-center border-2 border-red-300 dark:border-red-800 animate-bounce">
               <XCircle size={36} />
             </div>
+          ) : isScreenshot ? (
+            <div className="w-16 h-16 rounded-2xl bg-red-100 dark:bg-red-950/50 text-red-600 flex items-center justify-center border-2 border-red-300 dark:border-red-800 animate-pulse">
+              <ShieldAlert size={36} />
+            </div>
           ) : (
             <div className={`w-16 h-16 rounded-2xl flex items-center justify-center border-2 ${
               isLastWarning
@@ -46,25 +50,33 @@ export default function AntiCheatingModal({
           )}
         </div>
 
-        {/* Violation Counter Badge */}
+        {/* Violation Counter / Immediate Screenshot Badge */}
         <div className="flex items-center justify-center gap-1.5 mb-2">
-          <span className={`px-3 py-1 rounded-full text-xs font-black uppercase tracking-wider ${
-            isTerminal
-              ? 'bg-red-600 text-white'
-              : isLastWarning
-              ? 'bg-amber-600 text-white'
-              : 'bg-orange-500 text-white'
-          }`}>
-            Violation {count} of {max}
-          </span>
+          {isScreenshot ? (
+            <span className="px-3 py-1 rounded-full text-xs font-black uppercase tracking-wider bg-red-600 text-white">
+              Zero-Tolerance Alert
+            </span>
+          ) : (
+            <span className={`px-3 py-1 rounded-full text-xs font-black uppercase tracking-wider ${
+              isTerminal
+                ? 'bg-red-600 text-white'
+                : isLastWarning
+                ? 'bg-amber-600 text-white'
+                : 'bg-orange-500 text-white'
+            }`}>
+              Violation {count} of {max}
+            </span>
+          )}
           <span className="text-xs text-slate-500 dark:text-slate-400">
             at {time}
           </span>
         </div>
 
         {/* Title */}
-        <h3 className="text-lg font-black text-slate-900 dark:text-white mb-2 leading-snug">
-          {isTerminal ? 'Test Automatically Submitted' : title}
+        <h3 className={`text-lg font-black mb-2 leading-snug ${
+          isScreenshot ? 'text-red-700 dark:text-red-400' : 'text-slate-900 dark:text-white'
+        }`}>
+          {isTerminal ? 'Test Automatically Submitted' : isScreenshot ? '⚠️ Screenshot is not allowed during the test.' : title}
         </h3>
 
         {/* Reason Box */}
@@ -78,6 +90,11 @@ export default function AntiCheatingModal({
             <>
               You have exceeded the maximum permitted violations (<strong>{max}/{max}</strong>). 
               In accordance with examination policy, this test has been locked and automatically submitted for evaluation.
+            </>
+          ) : isScreenshot ? (
+            <>
+              <strong className="text-red-600 dark:text-red-400">⚠️ Screenshot is not allowed during the test.</strong>{' '}
+              Screen capture, printing, and content saving are strictly prohibited from the moment the test begins until final submission. This incident has been logged immediately.
             </>
           ) : isLastWarning ? (
             <>
