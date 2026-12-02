@@ -44,7 +44,7 @@ export default function Analytics() {
     total_attempts: 0,
     platform_avg_score: '0%',
     pass_ratio: '0%',
-    total_questions: 2530
+    total_questions: 4510
   };
 
   const activityTelemetry = data?.activity_telemetry || {
@@ -483,7 +483,7 @@ export default function Analytics() {
                 Syllabus Question Bank
               </h2>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                2,530 verified MCQs across 6 subjects
+                4510+ verified MCQs across 6 subjects
               </p>
             </div>
             <span className="text-[11px] font-bold text-emerald-600 bg-emerald-50 dark:bg-emerald-950/50 px-2 py-0.5 rounded border border-emerald-200 dark:border-emerald-900">

@@ -194,7 +194,7 @@ export default function LandingPage() {
           </h1>
 
           <p className="text-sm sm:text-lg text-slate-600 dark:text-slate-300 max-w-2xl mx-auto leading-relaxed">
-            The complete academic platform for Gujarat Diploma-to-Degree engineering entrance. Practice 2,530+ verified MCQs, download past papers with official answer keys, and simulate full timed mock exams.
+            The complete academic platform for Gujarat Diploma-to-Degree engineering entrance. Practice 4510+ verified MCQs, download past papers with official answer keys, and simulate full timed mock exams.
           </p>
 
           {/* Call to Actions */}
@@ -229,7 +229,7 @@ export default function LandingPage() {
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4 pt-8 max-w-4xl mx-auto text-left">
             <div className="bg-white dark:bg-slate-800 p-4 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-2xs">
               <span className="text-[11px] font-bold uppercase text-slate-400">Question Bank</span>
-              <p className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white mt-0.5">2,530+ MCQs</p>
+              <p className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white mt-0.5">4510+ MCQs</p>
               <span className="text-[11px] text-blue-600 font-medium">Topic & chapter mapped</span>
             </div>
 
